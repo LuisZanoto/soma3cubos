@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Espaço de Busca 3D — x³ + y³ + z³ = 114 (Booker)</title>
+  <style>
+    /* =====================================================================
+       ESTILOS GERAIS — TEMA ESCURO CIENTÍFICO / ENGENHARIA
+       ===================================================================== */
+    :root {
+      --bg-deep: #06090f;
+      --panel-bg: rgba(11, 17, 30, 0.84);
+      --panel-border: rgba(56, 189, 248, 0.22);
+      --accent-cyan: #22d3ee;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #0d1526 0%, #05080d 75%, #020306 100%);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      touch-action: none;
+    }
+
+    /* Canvas principal em tela cheia */
+    #sceneCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #sceneCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* Cabeçalho flutuante superior */
+    .hud-header {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      pointer-events: none;
+      z-index: 20;
+      max-width: min(440px, calc(100vw - 80px));
+    }
+    .hud-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+      background: rgba(6, 182, 212, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .hud-badge .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 8px var(--accent-cyan);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+    .hud-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.8);
+    }
+    .hud-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      line-height: 1.4;
+      font-family: var(--font-mono);
+    }
+
+    /* Botão mobile para recolher/expandir painel */
+    .toggle-panel-btn {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 40;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      color: var(--text-main);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Painel de Controle Lateral Direito */
+    .control-panel {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 340px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 16px;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.06);
+      z-index: 30;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    .control-panel::-webkit-scrollbar {
+      width: 6px;
+    }
+    .control-panel::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+    }
+
+    .section-title {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent-cyan);
+      margin: 14px 0 8px 0;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .section-title:first-child {
+      margin-top: 0;
+    }
+
+    .field-group {
+      margin-bottom: 10px;
+    }
+    .field-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .field-label strong {
+      color: #f1f5f9;
+      font-family: var(--font-mono);
+      font-weight: 600;
+    }
+
+    input[type="text"], select {
+      width: 100%;
+      background: rgba(2, 6, 23, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.18);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Botões de Atalho (1 Dia, 1 Semana, etc.) */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .btn {
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 7px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      font-family: var(--font-sans);
+    }
+    .btn:hover {
+      background: rgba(51, 65, 85, 0.9);
+      border-color: rgba(34, 211, 238, 0.5);
+      color: #fff;
+    }
+    .btn.active {
+      background: rgba(6, 182, 212, 0.22);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.18);
+    }
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(16, 185, 129, 0.25));
+      border-color: rgba(34, 211, 238, 0.5);
+      color: #f8fafc;
+      padding: 8px 10px;
+      margin-top: 4px;
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.4), rgba(16, 185, 129, 0.35));
+    }
+
+    /* Switches / Checkboxes */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 0;
+      font-size: 12px;
+      color: #cbd5e1;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-row input[type="checkbox"] {
+      accent-color: var(--accent-cyan);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    /* Slider de opacidade/densidade */
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      height: 5px;
+      cursor: pointer;
+    }
+
+    /* Painel de Telemetria Inferior Esquerdo */
+    .telemetry-panel {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      width: min(460px, calc(100vw - 380px));
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      z-index: 20;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+    }
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .metric-card {
+      background: rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 10px;
+      padding: 7px 9px;
+    }
+    .metric-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-top: 2px;
+      word-break: break-all;
+    }
+    .metric-val.cyan { color: var(--accent-cyan); }
+    .metric-val.emerald { color: var(--accent-emerald); }
+    .metric-val.amber { color: var(--accent-amber); }
+
+    .disclaimer {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      line-height: 1.38;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      padding-top: 7px;
+    }
+    .disclaimer strong {
+      color: #cbd5e1;
+    }
+
+    /* Mensagem de aviso inline (sem alert) */
+    .status-toast {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent-amber);
+      margin-top: 6px;
+      min-height: 15px;
+    }
+
+    /* Dica de interação */
+    .hint-bar {
+      position: fixed;
+      bottom: 16px;
+      right: 372px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: rgba(148, 163, 184, 0.7);
+      background: rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      padding: 5px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    /* Responsividade Mobile */
+    @media (max-width: 900px) {
+      .toggle-panel-btn {
+        display: inline-flex;
+      }
+      .control-panel {
+        top: 60px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+        max-height: 55vh;
+        transform: translateY(-16px);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .control-panel.open {
+        transform: translateY(0);
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .telemetry-panel {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        width: auto;
+      }
+      .telemetry-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .hint-bar {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Canvas 3D em HTML5 puro (sem dependências externas) -->
+  <canvas id="sceneCanvas"></canvas>
+
+  <!-- Cabeçalho flutuante -->
+  <header class="hud-header">
+    <div class="hud-badge">
+      <span class="dot"></span>
+      <span>k = 114 · Algoritmo de Booker</span>
+    </div>
+    <h1 class="hud-title">Espaço de Busca 1000³ → 10²⁰</h1>
+    <p class="hud-subtitle">x³ + y³ + z³ = 114 &nbsp;|&nbsp; 1 bilhão de sub-cubos conceituais</p>
+  </header>
+
+  <!-- Botão Mobile para Painel -->
+  <button id="togglePanelBtn" class="toggle-panel-btn" type="button">
+    ⚙️ Controles
+  </button>
+
+  <!-- Painel de Controle Lateral -->
+  <aside id="controlPanel" class="control-panel">
+    <div class="section-title">
+      <span>Faixa de Busca (Pares d / |z|)</span>
+      <span style="color:#94a3b8;">Escala 10²⁰</span>
+    </div>
+
+    <div class="preset-grid">
+      <button type="button" class="btn preset-btn" data-width="1e16">1 Dia</button>
+      <button type="button" class="btn preset-btn active" data-width="1e17">1 Sem</button>
+      <button type="button" class="btn preset-btn" data-width="5e17">1 Mês</button>
+      <button type="button" class="btn preset-btn" data-width="5e18">1 Ano</button>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="startInput">
+        <span>Início da Faixa (d / |z|)</span>
+        <strong id="startPreview">1.00 × 10¹⁸</strong>
+      </label>
+      <input type="text" id="startInput" value="1e18" placeholder="Ex: 1e15, 5e18, 250000000000000000" />
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="widthInput">
+        <span>Largura da Faixa (Δ)</span>
+        <strong id="widthPreview">1.00 × 10¹⁷</strong>
+      </label>
+      <input type="text" id="widthInput" value="1e17" placeholder="Ex: 1e17, 5e16, 1e18" />
+    </div>
+
+    <div class="row-2">
+      <div class="field-group">
+        <label class="field-label" for="pairYStart"><span>Par |x| início (eixo Y)</span></label>
+        <input type="text" id="pairYStart" value="2e18" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="pairZStart"><span>Par |y| início (eixo Z)</span></label>
+        <input type="text" id="pairZStart" value="3e18" />
+      </div>
+    </div>
+
+    <button type="button" id="applyBtn" class="btn btn-primary">Aplicar Faixa no Cubo 3D</button>
+    <div id="statusToast" class="status-toast"></div>
+
+    <div class="section-title">
+      <span>Visualização & Escala</span>
+    </div>
+
+    <label class="toggle-row">
+      <span>Destacar escala pequena (Lupa)</span>
+      <input type="checkbox" id="highlightScaleToggle" checked />
+    </label>
+    <label class="toggle-row">
+      <span>Grade interna 1000³ (subdivisões)</span>
+      <input type="checkbox" id="innerGridToggle" checked />
+    </label>
+    <label class="toggle-row">
+      <span>Varredura conceitual animada</span>
+      <input type="checkbox" id="sweepToggle" checked />
+    </label>
+    <label class="toggle-row">
+      <span>Auto-rotação 3D suave</span>
+      <input type="checkbox" id="autoRotateToggle" checked />
+    </label>
+
+    <div class="field-group" style="margin-top:8px;">
+      <label class="field-label" for="densitySlider">
+        <span>Densidade de sub-cubos (voxels)</span>
+        <strong id="densityVal">280</strong>
+      </label>
+      <input type="range" id="densitySlider" min="64" max="600" step="16" value="280" />
+    </div>
+
+    <button type="button" id="resetCamBtn" class="btn" style="width:100%; margin-top:6px;">
+      ↺ Resetar / Centralizar Câmera
+    </button>
+  </aside>
+
+  <!-- Telemetria em Tempo Real -->
+  <section class="telemetry-panel">
+    <div class="telemetry-grid">
+      <div class="metric-card">
+        <div class="metric-label">Intervalo (d / |z|)</div>
+        <div id="metricRange" class="metric-val cyan">1.0e18 → 1.1e18</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Sub-cubos (de 10⁹)</div>
+        <div id="metricVoxels" class="metric-val emerald">1,000,000</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">% do Espaço 10²⁰</div>
+        <div id="metricPercent" class="metric-val amber">0.1000%</div>
+      </div>
+    </div>
+    <div class="disclaimer">
+      <strong>Nota conceitual:</strong> Esta visualização mapeia simbolicamente o espaço de <strong>1000 × 1000 × 1000</strong> (1 bilhão de células; cada passo = <strong>10¹⁷</strong>) até <strong>10²⁰</strong> no contexto do algoritmo de Booker para <strong>k = 114</strong>. Nenhum cálculo real de cubos é executado — trata-se de uma representação de escala.
+    </div>
+  </section>
+
+  <div class="hint-bar">
+    Arraste para girar · Scroll para zoom
+  </div>
+
+  <script>
+    /* =====================================================================
+       VISUALIZADOR 3D EM CANVAS PURO — ESPAÇO 1000x1000x1000 -> 10^20
+       ===================================================================== */
+    (() => {
+      const MAX_SPACE = 1e20;           // Limite total de cada eixo: 10^20
+      const GRID_STEPS = 1000;          // 1000 pontos por eixo
+      const TOTAL_CELLS = 1e9;          // 1000^3 = 1 bilhão de sub-cubos conceituais
+      const STEP_VALUE = MAX_SPACE / GRID_STEPS; // 10^17 por passo da grade
+
+      const canvas = document.getElementById('sceneCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // Estado da câmera 3D
+      const cam = {
+        yaw: -0.68,
+        pitch: 0.42,
+        distance: 3.15,
+        targetDistance: 3.15,
+        autoRotate: true,
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        lastTouchDist: null
+      };
+
+      // Estado da faixa selecionada (em valores numéricos até 10^20)
+      const state = {
+        startX: 1e18,      // Eixo X: d / |z|
+        widthX: 1e17,      // Largura da busca (ex: 1 semana)
+        startY: 2e18,      // Eixo Y: |x|
+        startZ: 3e18,      // Eixo Z: |y|
+        highlightScale: true,
+        showInnerGrid: true,
+        showSweep: true,
+        voxelCount: 280,
+        sweepPhase: 0
+      };
+
+      // Elementos de UI
+      const ui = {
+        startInput: document.getElementById('startInput'),
+        widthInput: document.getElementById('widthInput'),
+        pairYStart: document.getElementById('pairYStart'),
+        pairZStart: document.getElementById('pairZStart'),
+        startPreview: document.getElementById('startPreview'),
+        widthPreview: document.getElementById('widthPreview'),
+        applyBtn: document.getElementById('applyBtn'),
+        resetCamBtn: document.getElementById('resetCamBtn'),
+        highlightScaleToggle: document.getElementById('highlightScaleToggle'),
+        innerGridToggle: document.getElementById('innerGridToggle'),
+        sweepToggle: document.getElementById('sweepToggle'),
+        autoRotateToggle: document.getElementById('autoRotateToggle'),
+        densitySlider: document.getElementById('densitySlider'),
+        densityVal: document.getElementById('densityVal'),
+        metricRange: document.getElementById('metricRange'),
+        metricVoxels: document.getElementById('metricVoxels'),
+        metricPercent: document.getElementById('metricPercent'),
+        statusToast: document.getElementById('statusToast'),
+        presetBtns: document.querySelectorAll('.preset-btn'),
+        togglePanelBtn: document.getElementById('togglePanelBtn'),
+        controlPanel: document.getElementById('controlPanel')
+      };
+
+      // Voxels pré-gerados (posições normalizadas 0..1 dentro da caixa selecionada)
+      let voxels = [];
+      function generateVoxels(count) {
+        voxels = [];
+        for (let i = 0; i < count; i++) {
+          voxels.push({
+            rx: Math.random(),
+            ry: Math.random(),
+            rz: Math.random(),
+            size: 0.65 + Math.random() * 0.9,
+            hueShift: Math.random() * 0.25
+          });
+        }
+      }
+      generateVoxels(state.voxelCount);
+
+      /* -------------------------------------------------------------------
+         Utilitários de Parsing e Formatação Científica
+         ------------------------------------------------------------------- */
+      function parseScientific(str, fallback) {
+        if (!str) return fallback;
+        const cleaned = str.trim().replace(/,/g, '.').replace(/\s+/g, '');
+        const num = Number(cleaned);
+        if (!Number.isFinite(num) || num < 0) return null;
+        return Math.min(num, MAX_SPACE);
+      }
+
+      function formatSci(val) {
+        if (val === 0) return '0';
+        if (val >= 1e6 || val < 1e-2) {
+          const exp = Math.floor(Math.log10(val));
+          const mant = (val / Math.pow(10, exp)).toFixed(2);
+          return `${mant} × 10^${exp}`;
+        }
+        return val.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+      }
+
+      function formatShortSci(val) {
+        if (val === 0) return '0';
+        return val.toExponential(1).replace('+', '');
+      }
+
+      function updateTelemetry() {
+        const endX = Math.min(MAX_SPACE, state.startX + state.widthX);
+        const effWidth = Math.max(0, endX - state.startX);
+
+        // Fração linear no eixo X (0..1)
+        const fracX = effWidth / MAX_SPACE;
+
+        // Para representar visualmente um volume de busca no espaço 1000^3,
+        // mostramos a fatia ocupada considerando uma proporção cúbica de escala:
+        // se a busca cobre `fracX` no eixo d/|z|, e varre pares proporcionais nos outros eixos
+        const cellsInSlice = Math.max(1, Math.round(fracX * TOTAL_CELLS));
+        const percentTotal = fracX * 100;
+
+        ui.startPreview.textContent = formatSci(state.startX);
+        ui.widthPreview.textContent = formatSci(state.widthX);
+        ui.metricRange.textContent = `${formatShortSci(state.startX)} → ${formatShortSci(endX)}`;
+        ui.metricVoxels.textContent = cellsInSlice.toLocaleString('pt-BR');
+        ui.metricPercent.textContent = percentTotal < 0.0001
+          ? percentTotal.toExponential(2) + '%'
+          : percentTotal.toFixed(4) + '%';
+      }
+
+      function applyInputs() {
+        const sX = parseScientific(ui.startInput.value, state.startX);
+        const wX = parseScientific(ui.widthInput.value, state.widthX);
+        const sY = parseScientific(ui.pairYStart.value, state.startY);
+        const sZ = parseScientific(ui.pairZStart.value, state.startZ);
+
+        if (sX === null || wX === null || sY === null || sZ === null) {
+          ui.statusToast.textContent = '⚠ Valor inválido. Use números ou notação como 1e17.';
+          return;
+        }
+        state.startX = Math.min(sX, MAX_SPACE);
+        state.widthX = Math.max(1e12, Math.min(wX, MAX_SPACE));
+        state.startY = Math.min(sY, MAX_SPACE * 0.9);
+        state.startZ = Math.min(sZ, MAX_SPACE * 0.9);
+        ui.statusToast.textContent = '';
+        updateTelemetry();
+      }
+
+      /* -------------------------------------------------------------------
+         Eventos de Interface
+         ------------------------------------------------------------------- */
+      ui.applyBtn.addEventListener('click', applyInputs);
+      [ui.startInput, ui.widthInput, ui.pairYStart, ui.pairZStart].forEach(el => {
+        el.addEventListener('keydown', e => { if (e.key === 'Enter') applyInputs(); });
+      });
+
+      ui.presetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          ui.presetBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          ui.widthInput.value = btn.dataset.width;
+          applyInputs();
+        });
+      });
+
+      ui.highlightScaleToggle.addEventListener('change', e => state.highlightScale = e.target.checked);
+      ui.innerGridToggle.addEventListener('change', e => state.showInnerGrid = e.target.checked);
+      ui.sweepToggle.addEventListener('change', e => state.showSweep = e.target.checked);
+      ui.autoRotateToggle.addEventListener('change', e => cam.autoRotate = e.target.checked);
+
+      ui.densitySlider.addEventListener('input', e => {
+        state.voxelCount = Number(e.target.value);
+        ui.densityVal.textContent = state.voxelCount;
+        generateVoxels(state.voxelCount);
+      });
+
+      ui.resetCamBtn.addEventListener('click', () => {
+        cam.yaw = -0.68;
+        cam.pitch = 0.42;
+        cam.targetDistance = 3.15;
+      });
+
+      ui.togglePanelBtn.addEventListener('click', () => {
+        ui.controlPanel.classList.toggle('open');
+      });
+
+      /* -------------------------------------------------------------------
+         Redimensionamento Responsivo do Canvas
+         ------------------------------------------------------------------- */
+      let width = 0, height = 0, dpr = 1;
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      /* -------------------------------------------------------------------
+         Controles de Mouse e Toque (Rotação + Zoom)
+         ------------------------------------------------------------------- */
+      canvas.addEventListener('mousedown', e => {
+        cam.isDragging = true;
+        cam.lastX = e.clientX;
+        cam.lastY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => cam.isDragging = false);
+      window.addEventListener('mousemove', e => {
+        if (!cam.isDragging) return;
+        const dx = e.clientX - cam.lastX;
+        const dy = e.clientY - cam.lastY;
+        cam.yaw += dx * 0.007;
+        cam.pitch = Math.max(-1.35, Math.min(1.35, cam.pitch + dy * 0.007));
+        cam.lastX = e.clientX;
+        cam.lastY = e.clientY;
+      });
+      canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        cam.targetDistance = Math.max(1.8, Math.min(6.2, cam.targetDistance + e.deltaY * 0.0022));
+      }, { passive: false });
+
+      canvas.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) {
+          cam.isDragging = true;
+          cam.lastX = e.touches[0].clientX;
+          cam.lastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          cam.isDragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          cam.lastTouchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchmove', e => {
+        if (e.touches.length === 1 && cam.isDragging) {
+          const dx = e.touches[0].clientX - cam.lastX;
+          const dy = e.touches[0].clientY - cam.lastY;
+          cam.yaw += dx * 0.008;
+          cam.pitch = Math.max(-1.35, Math.min(1.35, cam.pitch + dy * 0.008));
+          cam.lastX = e.touches[0].clientX;
+          cam.lastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2 && cam.lastTouchDist) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          cam.targetDistance = Math.max(1.8, Math.min(6.2, cam.targetDistance - (dist - cam.lastTouchDist) * 0.008));
+          cam.lastTouchDist = dist;
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchend', () => {
+        cam.isDragging = false;
+        cam.lastTouchDist = null;
+      });
+
+      /* -------------------------------------------------------------------
+         Motor de Projeção 3D em JavaScript Puro
+         ------------------------------------------------------------------- */
+      function project(x, y, z) {
+        // Centralizar cubo no espaço (-0.5..0.5)
+        const cy = Math.cos(cam.yaw);
+        const sy = Math.sin(cam.yaw);
+        const cp = Math.cos(cam.pitch);
+        const sp = Math.sin(cam.pitch);
+
+        // Rotação Y (yaw)
+        let x1 = x * cy - z * sy;
+        let z1 = x * sy + z * cy;
+        // Rotação X (pitch)
+        let y2 = y * cp - z1 * sp;
+        let z2 = y * sp + z1 * cp;
+
+        const fov = Math.min(width, height) * 0.92;
+        const depth = cam.distance + z2;
+        const scale = fov / Math.max(0.2, depth);
+
+        return {
+          x: width * 0.5 + x1 * scale,
+          y: height * 0.5 - y2 * scale,
+          z: depth,
+          scale
+        };
+      }
+
+      function drawLine3D(a, b, stroke, lineWidth = 1, dash = []) {
+        const pa = project(a[0], a[1], a[2]);
+        const pb = project(b[0], b[1], b[2]);
+        ctx.beginPath();
+        ctx.setLineDash(dash);
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      function drawFace3D(verts, fill, stroke, lineWidth = 1) {
+        const pts = verts.map(v => project(v[0], v[1], v[2]));
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lineWidth;
+          ctx.stroke();
+        }
+      }
+
+      // Desenha um paralelepípedo (usado para o cubo principal e para o volume destacado)
+      function drawBox(x0, x1, y0, y1, z0, z1, faceColor, edgeColor, edgeWidth = 1) {
+        const faces = [
+          [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]], // trás
+          [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]], // frente
+          [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]], // esquerda
+          [[x1,y0,z0],[x1,y0,z1],[x1,y1,z1],[x1,y1,z0]], // direita
+          [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]], // base
+          [[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]]  // topo
+        ];
+        // Ordenação simples pelo centro em Z (algoritmo do pintor)
+        faces.sort((f1, f2) => {
+          const zA = f1.reduce((acc, v) => acc + project(v[0], v[1], v[2]).z, 0) / 4;
+          const zB = f2.reduce((acc, v) => acc + project(v[0], v[1], v[2]).z, 0) / 4;
+          return zB - zA;
+        });
+        faces.forEach(f => drawFace3D(f, faceColor, edgeColor, edgeWidth));
+      }
+
+      /* -------------------------------------------------------------------
+         Loop Principal de Renderização
+         ------------------------------------------------------------------- */
+      let lastTime = performance.now();
+
+      function render(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (cam.autoRotate && !cam.isDragging) {
+          cam.yaw += dt * 0.16;
+        }
+        cam.distance += (cam.targetDistance - cam.distance) * 0.1;
+
+        if (state.showSweep) {
+          state.sweepPhase = (state.sweepPhase + dt * 0.55) % 1;
+        }
+
+        // Limpar tela
+        ctx.clearRect(0, 0, width, height);
+
+        const H = 0.58; // Meia-aresta do cubo principal
+
+        // 1) Grade interna sutil (representando subdivisões de 1000x1000x1000)
+        if (state.showInnerGrid) {
+          const divs = 10; // Cada linha major = 100 pontos (= 10^19)
+          for (let i = 1; i < divs; i++) {
+            const t = -H + (i / divs) * (2 * H);
+            const alpha = i === 5 ? 0.16 : 0.065;
+            const col = `rgba(56, 189, 248, ${alpha})`;
+            // Face traseira / base / lateral
+            drawLine3D([t, -H, -H], [t, -H, H], col, 0.8);
+            drawLine3D([-H, -H, t], [H, -H, t], col, 0.8);
+            drawLine3D([t, -H, -H], [t, H, -H], col, 0.8);
+            drawLine3D([-H, t, -H], [H, t, -H], col, 0.8);
+          }
+        }
+
+        // 2) Cubo Principal Semi-Transparente (Espaço 0..10^20)
+        drawBox(
+          -H, H, -H, H, -H, H,
+          'rgba(15, 23, 42, 0.22)',
+          'rgba(56, 189, 248, 0.42)',
+          1.35
+        );
+
+        // 3) Calcular posição e tamanho do sub-volume da faixa selecionada
+        const nx0 = state.startX / MAX_SPACE;
+        const nWidth = state.widthX / MAX_SPACE;
+        const ny0 = state.startY / MAX_SPACE;
+        const nz0 = state.startZ / MAX_SPACE;
+
+        // Se "Destacar escala pequena" estiver ativo, garante visibilidade mínima (lupa visual)
+        const minVisX = state.highlightScale ? 0.065 : 0.008;
+        const boxW = Math.max(minVisX, Math.min(1 - nx0, nWidth));
+        const boxH = state.highlightScale ? 0.18 : Math.max(0.02, Math.min(0.45, Math.cbrt(nWidth)));
+        const boxD = state.highlightScale ? 0.18 : Math.max(0.02, Math.min(0.45, Math.cbrt(nWidth)));
+
+        const x0 = -H + nx0 * 2 * H;
+        const x1 = Math.min(H, x0 + boxW * 2 * H);
+        const y0 = -H + Math.min(1 - boxH, ny0) * 2 * H;
+        const y1 = y0 + boxH * 2 * H;
+        const z0 = -H + Math.min(1 - boxD, nz0) * 2 * H;
+        const z1 = z0 + boxD * 2 * H;
+
+        // Linhas guia tracejadas conectando a faixa aos eixos principais
+        drawLine3D([x0, -H, -H], [x0, y0, z0], 'rgba(34,211,238,0.28)', 1, [4, 4]);
+        drawLine3D([-H, y0, -H], [x0, y0, z0], 'rgba(16,185,129,0.28)', 1, [4, 4]);
+        drawLine3D([-H, -H, z0], [x0, y0, z0], 'rgba(245,158,11,0.28)', 1, [4, 4]);
+
+        // 4) Sub-cubos (voxels brilhantes) ocupando a faixa selecionada
+        const projVoxels = voxels.map(v => {
+          const vx = x0 + v.rx * (x1 - x0);
+          const vy = y0 + v.ry * (y1 - y0);
+          const vz = z0 + v.rz * (z1 - z0);
+          const p = project(vx, vy, vz);
+          const nearSweep = state.showSweep && Math.abs(v.rx - state.sweepPhase) < 0.08;
+          return { p, v, nearSweep };
+        }).sort((a, b) => b.p.z - a.p.z);
+
+        for (let i = 0; i < projVoxels.length; i++) {
+          const { p, v, nearSweep } = projVoxels[i];
+          const r = Math.max(1.2, (p.scale * 0.0085) * v.size);
+          if (nearSweep) {
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.95)';
+            ctx.shadowColor = '#f59e0b';
+            ctx.shadowBlur = 10;
+          } else {
+            ctx.fillStyle = `rgba(34, 211, 238, ${0.42 + v.hueShift})`;
+            ctx.shadowBlur = 0;
+          }
+          ctx.fillRect(p.x - r * 0.5, p.y - r * 0.5, r, r);
+        }
+        ctx.shadowBlur = 0;
+
+        // 5) Plano de varredura animado dentro da faixa
+        if (state.showSweep) {
+          const sx = x0 + state.sweepPhase * (x1 - x0);
+          drawFace3D(
+            [[sx, y0, z0], [sx, y1, z0], [sx, y1, z1], [sx, y0, z1]],
+            'rgba(245, 158, 11, 0.20)',
+            'rgba(251, 191, 36, 0.85)',
+            1.4
+          );
+        }
+
+        // 6) Caixa externa brilhante da faixa de busca
+        drawBox(
+          x0, x1, y0, y1, z0, z1,
+          'rgba(16, 185, 129, 0.14)',
+          'rgba(34, 211, 238, 0.95)',
+          1.8
+        );
+
+        // 7) Eixos X, Y, Z com rótulos discretos
+        const axisLen = H * 1.18;
+        drawLine3D([-H, -H, -H], [axisLen, -H, -H], '#22d3ee', 2);
+        drawLine3D([-H, -H, -H], [-H, axisLen, -H], '#10b981', 2);
+        drawLine3D([-H, -H, -H], [-H, -H, axisLen], '#f59e0b', 2);
+
+        ctx.font = '600 11px JetBrains Mono, monospace';
+        const lx = project(axisLen + 0.06, -H, -H);
+        const ly = project(-H, axisLen + 0.06, -H);
+        const lz = project(-H, -H, axisLen + 0.06);
+        const lOrigin = project(-H - 0.04, -H - 0.04, -H - 0.04);
+
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillText('X: d / |z| (10²⁰)', lx.x - 18, lx.y + 4);
+        ctx.fillStyle = '#10b981';
+        ctx.fillText('Y: |x| (10²⁰)', ly.x - 18, ly.y - 4);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillText('Z: |y| (10²⁰)', lz.x - 18, lz.y + 4);
+        ctx.fillStyle = 'rgba(148,163,184,0.8)';
+        ctx.fillText('0', lOrigin.x - 4, lOrigin.y + 4);
+
+        requestAnimationFrame(render);
+      }
+
+      updateTelemetry();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
